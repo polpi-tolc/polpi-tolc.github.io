@@ -78,7 +78,7 @@ function pulito(testo) {   // per i nomi e i testi scritti dall'utente
 const CHIAVE = "tolc:stato";
 const STATO_VUOTO = () => ({
   xp: 0, giorni: {}, risposte: {}, capitoli: {}, simulazioni: [], ufficiali: [],
-  piano: {}, quindici: 0, tema: "auto", usaMie: true, dataEsame: ""
+  piano: {}, quindici: 0, tema: "auto", usaMie: true, dataEsame: "", vibra: true, ultimaCopia: ""
 });
 let stato = STATO_VUOTO();
 try { Object.assign(stato, JSON.parse(localStorage.getItem(CHIAVE)) || {}); } catch (e) { /* memoria illeggibile: si riparte */ }
@@ -106,7 +106,12 @@ function livello() {
   const inizio = 60 * (n - 1) ** 2, fine = 60 * n ** 2;
   return { n, parte: (stato.xp - inizio) / (fine - inizio), mancano: fine - stato.xp };
 }
-function guadagna(punti) { stato.xp += punti; salva(); }
+function guadagna(punti) {
+  const prima = livello().n;
+  stato.xp += punti;
+  salva();
+  if (livello().n > prima) { avviso("🐙 Sei salito al livello " + livello().n + "!"); coriandoli(40); }
+}
 
 /* ---------- Ripasso degli errori ----------
    Una domanda sbagliata torna subito; ogni volta che la azzecchi
@@ -151,7 +156,7 @@ function avviso(testo) {
   const a = document.createElement("div");
   a.className = "avviso";
   a.textContent = testo;
-  document.body.appendChild(a);
+  (document.querySelector("dialog[open]") || document.body).appendChild(a);
   setTimeout(() => a.remove(), 2600);
 }
 

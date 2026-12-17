@@ -43,7 +43,10 @@ function braniInteri(lista, n) {
 
 function domandePerSezione(sez) {
   // Se hai aggiunto domande tue (e l'opzione è accesa) entrano per prime
-  const mie = stato.usaMie ? menoViste(MIE.filter((d) => d.materia === sez.id)).sort((a, b) => !!b.ufficiale - !!a.ufficiale).slice(0, sez.domande) : [];
+  const tue = stato.usaMie ? MIE.filter((d) => d.materia === sez.id) : [];
+  let mie = varie(tue.filter((d) => d.ufficiale && !d.brano), sez.domande);
+  mie = mie.concat(braniInteri(tue, sez.domande - mie.length));
+  mie = mie.concat(varie(tue.filter((d) => !d.ufficiale && !d.brano), sez.domande - mie.length));
   const mancano = sez.domande - mie.length;
   const tutte = BANCA.filter((d) => d.materia === sez.id);
   let app;
@@ -55,9 +58,11 @@ function domandePerSezione(sez) {
   return mie.concat(app);
 }
 
-function iniziaEsame(soloSezione) {
+// prova: una prova ufficiale intera (da proveCaricate), altrimenti domande miste
+function iniziaEsame(soloSezione, prova) {
   const sezioni = ESAME.sezioni.filter((s) => !soloSezione || s.id === soloSezione).map((s) => {
-    const domande = domandePerSezione(s).map((d) => {
+    const intere = prova && s.id !== "inglese" ? prova.domande.filter((d) => d.materia === s.id) : [];
+    const domande = (intere.length ? intere : domandePerSezione(s)).map((d) => {
       const p = prepara(d);
       // della foto si salva solo il riferimento, per non riempire la memoria
       return { id: d.id, scelte: p.scelte, giusta: p.giusta, data: null, d: d.mia ? null : d };
@@ -65,16 +70,15 @@ function iniziaEsame(soloSezione) {
     return { id: s.id, domande };
   });
   if (sezioni.some((s) => !s.domande.length)) return avviso("Non ci sono abbastanza domande");
-  esame = { sezioni, sez: 0, q: 0, scadenza: 0, solo: soloSezione || null, inizio: Date.now() };
+  esame = { sezioni, sez: 0, q: 0, scadenza: 0, solo: soloSezione || null, nome: prova ? prova.nome : "", inizio: Date.now() };
   salvaEsame();
-  location.hash = "#esame";
-  mostraEsame();
+  vai("esame");
 }
 
 const regolaDi = (id) => ESAME.sezioni.find((s) => s.id === id);
-const domandaDi = (voce) => voce.d || MIE.find((d) => d.id === voce.id) || { materia: "logica", testo: "Domanda non più disponibile", scelte: voce.scelte };
+const domandaDi = (voce) => voce.d || MIE.find((d) => d.id === voce.id) || { id: voce.id, materia: "logica", testo: "Domanda non più disponibile", scelte: voce.scelte };
 
-function mostraEsame() {
+function mostraEsame(verso) {
   fermaOrologio();
   if (!esame) { location.hash = "#simula"; return; }
   const s = esame.sezioni[esame.sez];
@@ -95,7 +99,7 @@ function mostraEsame() {
       <button class="bottone" data-fai="via">Via!</button>
       <button class="bottone chiaro" data-fai="annulla">Annulla la prova</button>`;
     window.scrollTo(0, 0);
-    return;
+    return entra(verso || "su");
   }
   if (Date.now() >= esame.scadenza) return chiudiSezione(true);
 
@@ -119,6 +123,7 @@ function mostraEsame() {
     <div class="pallini">${s.domande.map((v, i) =>
       `<button data-domanda="${i}" class="${v.data !== null ? "data" : ""} ${i === esame.q ? "qui" : ""}">${i + 1}</button>`).join("")}</div>
     <button class="bottone" data-fai="chiudiSezione">Chiudi la sezione</button>`;
+  entra(verso);
 
   orologioAttivo = setInterval(() => {
     const e = document.getElementById("orologio");
@@ -143,11 +148,19 @@ function rispondiEsame(i) {
   const v = esame.sezioni[esame.sez].domande[esame.q];
   v.data = v.data === i ? null : i;
   salvaEsame();
-  const y = window.scrollY;
-  mostraEsame();
-  window.scrollTo(0, y);
+  vibra(6);
+  // si aggiornano solo i colori: la pagina resta ferma
+  document.querySelectorAll(".scelta").forEach((b, n) => b.classList.toggle("presa", v.data === n));
+  document.querySelectorAll(".pallini button")[esame.q].classList.toggle("data", v.data !== null);
 }
-function vaiDomanda(i) { esame.q = i; salvaEsame(); mostraEsame(); window.scrollTo(0, 0); }
+function vaiDomanda(i) {
+  if (!esame || !esame.scadenza) return;   // nel frattempo il tempo è scaduto
+  const verso = i > esame.q ? "destra" : i < esame.q ? "sinistra" : "";
+  esame.q = i;
+  salvaEsame();
+  mostraEsame(verso);
+  window.scrollTo(0, 0);
+}
 
 function chiudiSezione(scaduto) {
   if (!esame || !esame.scadenza) return;
@@ -159,10 +172,10 @@ function chiudiSezione(scaduto) {
   else fineEsame();
 }
 
-function annullaEsame() { fermaOrologio(); esame = null; salvaEsame(); location.hash = "#simula"; }
+function annullaEsame() { fermaOrologio(); esame = null; salvaEsame(); vai("simula"); }
 
 function fineEsame() {
-  const risultato = { data: giorno(), solo: esame.solo, sezioni: {} };
+  const risultato = { data: giorno(), solo: esame.solo, nome: esame.nome || "", sezioni: {} };
   let totale = 0, massimo = 0;
   const correzione = [];
   esame.sezioni.forEach((s) => {
@@ -219,8 +232,9 @@ function mostraRisultato(r, correzione) {
         ${corpoDomanda(d)}
         <p class="tenue">La tua: ${v.data === null ? "vuota" : LETTERE[v.data] + ") " + testoScelta(d, v.scelte[v.data])}</p>
         <p><b>Giusta: ${LETTERE[v.giusta]}) ${testoScelta(d, v.scelte[v.giusta])}</b></p>
-        <p>${d.spiega ? (d.mia ? pulito(d.spiega) : fmt(d.spiega)) : ""}</p>
+        <p>${scritto(d, d.spiega)}</p>
       </div>`).join("")}
     <button class="bottone" data-vai="oggi">Torna a Oggi</button>`;
   window.scrollTo(0, 0);
+  entra("su");
 }

@@ -1,15 +1,15 @@
 /* Fa funzionare l'app senza internet.
    Prima prova a scaricare la versione nuova; se non c'è rete usa la copia salvata. */
-const COPIA = "tolc-v1";
+const COPIA = "tolc-v2";
 const FILE = [
   "./", "index.html", "style.css", "manifest.json", "icona-192.png", "icona-512.png",
-  "mascotte.js", "base.js", "teoria.js", "domande-matematica.js", "domande-logica.js",
+  "mascotte.js", "base.js", "animazioni.js", "teoria.js", "domande-matematica.js", "domande-logica.js",
   "domande-comprensione.js", "domande-inglese.js", "generatori.js", "quiz.js",
   "simulazione.js", "mie-domande.js", "app.js"
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(COPIA).then((c) => c.addAll(FILE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(COPIA).then((c) => c.addAll(FILE.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {

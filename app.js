@@ -54,9 +54,11 @@ function daRipassare() {
     .filter(Boolean);
 }
 
+// Tutte le domande disponibili: quelle dell'app più quelle caricate
+const tutteLeDomande = () => BANCA.concat(MIE);
+
 function domandeDi(materia, argomento, n) {
-  let lista = BANCA.filter((d) => d.materia === materia && (!argomento || d.argomento === argomento));
-  if (stato.usaMie && !argomento) lista = lista.concat(MIE.filter((d) => d.materia === materia));
+  const lista = tutteLeDomande().filter((d) => d.materia === materia && (!argomento || d.argomento === argomento));
   if (materia === "comprensione") return braniInteri(lista, n);
   return menoViste(lista.filter((d) => !d.brano)).slice(0, n);
 }
@@ -78,7 +80,7 @@ function mazzoQuindici(giaDati) {
     (forzaArgomento("matematica", a).perc ?? 50) - (forzaArgomento("matematica", b).perc ?? 50));
   const mazzo = [
     ...daRipassare().filter(nuovo).slice(0, 3),
-    ...menoViste(BANCA.filter((d) => d.materia === "matematica" && deboli.slice(0, 3).includes(d.argomento))).filter(nuovo).slice(0, 4),
+    ...menoViste(tutteLeDomande().filter((d) => d.materia === "matematica" && deboli.slice(0, 3).includes(d.argomento))).filter(nuovo).slice(0, 4),
     generaDomanda(deboli[0]),
     ...domandeDi("logica", null, 40).filter(nuovo).slice(0, 2),
     ...domandeDi("inglese", null, 40).filter(nuovo).slice(0, 2)
@@ -108,7 +110,7 @@ function allenaMateria(materia, n) {
   avviaQuiz({ titolo: MATERIE[materia].nome, domande, alTermine: () => segnaPiano("quiz", materia) });
 }
 function quizCapitolo(id) {
-  const domande = menoViste(BANCA.filter((d) => d.materia === "matematica" && d.argomento === id)).slice(0, 8);
+  const domande = domandeDi("matematica", id, 8);
   avviaQuiz({
     titolo: CAP[id].titolo, domande,
     alTermine: (perc) => {
@@ -149,8 +151,8 @@ function schermataOggi() {
   const g = giornoPiano();
   let conto = "";
   if (stato.dataEsame) {
-    const giorni = Math.ceil((new Date(stato.dataEsame + "T00:00") - new Date(giorno() + "T00:00")) / 86400000);
-    if (giorni >= 0) conto = `<p class="tenue">📅 ${giorni === 0 ? "È oggi: in bocca al polpo!" : "Mancano " + giorni + " giorni all'esame"}</p>`;
+    const giorni = Math.round((new Date(stato.dataEsame + "T00:00") - new Date(giorno() + "T00:00")) / 86400000);
+    if (giorni >= 0) conto = `<p class="tenue">📅 ${giorni === 0 ? "È oggi: in bocca al polpo!" : giorni === 1 ? "Manca 1 giorno all'esame" : "Mancano " + giorni + " giorni all'esame"}</p>`;
   }
   const compiti = g < PIANO.length ? PIANO[g].map((t, i) => {
     const [icona, nome, sotto] = infoCompito(t);
@@ -159,18 +161,23 @@ function schermataOggi() {
       <span class="cresce"><b>${nome}</b><span class="tenue">${sotto}</span></span></button>`;
   }).join("") : `<div class="carta centro">🏆 <b>Percorso completato!</b><p class="tenue">Ora continua con simulazioni, errori e 15 minuti al giorno.</p></div>`;
 
+  // dopo un po' di lavoro ricorda di mettere al sicuro i dati
+  const daSalvare = Object.keys(stato.risposte).length >= 20 && stato.ultimaCopia < traGiorni(-14);
+
   schermo().innerHTML = `
+    ${testata("Polpi TOLC-E")}
     <div class="eroe">
       <div class="fumetto"><h1>${titolo}</h1><p>${testo}</p>${conto}</div>
       ${polpi(umore, 118)}
     </div>
     <div class="numeri">
-      <div class="carta"><b>🔥 ${giorniDiFila()}</b><span class="tenue">giorni di fila</span></div>
-      <div class="carta"><b>⭐ ${stato.xp}</b><span class="tenue">punti</span></div>
+      <div class="carta"><b>🔥 <span data-conta="${giorniDiFila()}">${giorniDiFila()}</span></b><span class="tenue">giorni di fila</span></div>
+      <div class="carta"><b>⭐ <span data-conta="${stato.xp}">${stato.xp}</span></b><span class="tenue">punti</span></div>
       <div class="carta"><b>🐙 ${liv.n}</b><span class="tenue">livello</span><div class="barra"><i style="width:${liv.parte * 100}%"></i></div></div>
     </div>
     ${esame ? `<button class="bottone verde" data-fai="riprendi">▶ Riprendi la simulazione in corso</button>` : ""}
     <button class="bottone" data-fai="quindici">⏱️ 15 minuti di esercizi</button>
+    ${daSalvare ? `<button class="carta voce" data-vai="impostazioni" style="margin-top:12px"><span class="bollo">💾</span><span class="cresce"><b>Metti al sicuro i tuoi progressi</b><span class="tenue">Salva una copia: basta un tocco</span></span></button>` : ""}
     <h2>Percorso lock in ${g < PIANO.length ? "· giorno " + (g + 1) + " di " + PIANO.length : ""}</h2>
     <div class="barra" style="margin-bottom:12px"><i style="width:${g / PIANO.length * 100}%"></i></div>
     ${compiti}`;
@@ -205,9 +212,9 @@ function schermataStudia() {
     <div class="griglia">
       ${Object.entries(MATERIE).map(([k, m]) => `
         <button class="carta" data-materia="${k}"><span class="emoji">${m.icona}</span><b>${m.nome}</b>
-        <span class="tenue">${BANCA.filter((d) => d.materia === k).length + MIE.filter((d) => d.materia === k).length} domande</span></button>`).join("")}
+        <span class="tenue">${tutteLeDomande().filter((d) => d.materia === k).length} domande</span></button>`).join("")}
       <button class="carta" data-fai="infinito"><span class="emoji">♾️</span><b>Calcoli infiniti</b><span class="tenue">numeri sempre nuovi</span></button>
-      <button class="carta" data-vai="mie"><span class="emoji">➕</span><b>Le mie domande</b><span class="tenue">aggiungi le ufficiali</span></button>
+      <button class="carta" data-vai="mie"><span class="emoji">📦</span><b>Le mie domande</b><span class="tenue">carica quelle vere</span></button>
     </div>
     <h2>Trucchi per le altre prove</h2>
     ${STRATEGIE.map((s) => `<button class="carta voce" data-vai="strategia/${s.id}"><span class="bollo">${s.icona}</span><span class="cresce"><b>${s.titolo}</b></span></button>`).join("")}
@@ -218,7 +225,7 @@ function schermataStudia() {
 
 function paginaLezione(titolo, html, pulsanti) {
   schermo().innerHTML = `
-    <div class="testa-quiz"><button class="chiudi" data-vai="studia" aria-label="Indietro">←</button><h1>${titolo}</h1></div>
+    <div class="testa-quiz"><button class="chiudi" data-fai="indietro" aria-label="Indietro">←</button><h1>${titolo}</h1></div>
     <div class="carta lezione">${matematica(html)}</div>${pulsanti || ""}`;
 }
 function schermataCapitolo(id) {
@@ -232,8 +239,9 @@ function schermataCapitolo(id) {
 /* ---------- Simula ---------- */
 function schermataSimula() {
   const storia = stato.simulazioni.slice().reverse().slice(0, 8).map((s) => `
-    <div class="carta riga"><span class="cresce">${s.data.split("-").reverse().join("/")} · ${s.solo ? MATERIE[s.solo].nome : "Esame completo"}</span>
+    <div class="carta riga"><span class="cresce">${s.data.split("-").reverse().join("/")} · ${s.solo ? MATERIE[s.solo].nome : pulito(s.nome || "Esame completo")}</span>
     <b>${s.massimo ? numero(s.totale) + "/" + s.massimo : numero(s.sezioni.inglese.punti) + "/" + s.sezioni.inglese.su}</b></div>`).join("");
+  const prove = proveCaricate().filter((p) => p.domande.length >= 36);
   schermo().innerHTML = `
     <h1>Esame simulato</h1>
     ${esame ? `<button class="bottone verde" data-fai="riprendi">▶ Riprendi la prova in corso</button>
@@ -241,12 +249,15 @@ function schermataSimula() {
     <div class="carta">
       <p>Come il TOLC-E vero: stesso ordine, stessi tempi, stesso punteggio.</p>
       ${ESAME.sezioni.map((s) => `<p>${MATERIE[s.id].icona} <b>${s.nome}</b>: ${s.domande} domande, ${s.minuti} min</p>`).join("")}
-      <p class="tenue">Regole CISIA controllate il ${ESAME.controllato}. Le domande dell'app sono di allenamento, scritte sul programma ufficiale: non sono quelle del CISIA.</p>
+      <p class="tenue">Regole CISIA controllate il ${ESAME.controllato}. ${prove.length && stato.usaMie ? "Entrano per prime le domande vere che hai caricato." : "Le domande dell'app sono di allenamento, scritte sul programma ufficiale: non sono quelle del CISIA."}</p>
       <button class="bottone" data-simula="">🎓 Inizia l'esame completo</button>
     </div>
+    <h2>Prove vere del CISIA</h2>
+    ${prove.length ? prove.map((p) => `<button class="carta voce" data-prova="${p.codice}"><span class="bollo">📜</span><span class="cresce"><b>${pulito(p.nome)}</b><span class="tenue">le sue ${p.domande.filter((d) => d.materia !== "inglese").length} domande + inglese</span></span></button>`).join("")
+      : `<button class="carta voce" data-vai="mie"><span class="bollo">📦</span><span class="cresce"><b>Carica le domande vere</b><span class="tenue">poi puoi rifare qui le prove intere</span></span></button>`}
     <h2>Solo una sezione</h2>
     <div class="griglia">${ESAME.sezioni.map((s) => `<button class="carta" data-simula="${s.id}"><span class="emoji">${MATERIE[s.id].icona}</span><b>${MATERIE[s.id].nome}</b><span class="tenue">${s.minuti} minuti</span></button>`).join("")}</div>`}
-    <h2>Simulazioni ufficiali</h2>
+    <h2>Simulazioni sul sito CISIA</h2>
     <div class="carta"><p>Il CISIA ha simulazioni gratuite con le sue domande (serve registrarsi). Falle ogni tanto e segna il risultato in <b>Progressi</b>.</p>
       <a class="bottone chiaro" href="${ESAME.sitoEsercizi}" target="_blank" rel="noopener">Apri il sito CISIA ↗</a></div>
     ${storia ? "<h2>Le tue ultime prove</h2>" + storia : ""}`;
@@ -263,7 +274,7 @@ function schermataErrori() {
   schermo().innerHTML = `
     <h1>Ripasso errori</h1>
     <div class="centro">${polpi(oggi.length ? "forza" : tutti.length ? "ciao" : "festa", 140)}
-      <p><b>${oggi.length ? oggi.length + " domande da ripassare adesso" : tutti.length ? "Per oggi sei a posto! Torneranno nei prossimi giorni." : "Nessun errore in sospeso."}</b></p></div>
+      <p><b>${oggi.length ? (oggi.length === 1 ? "1 domanda" : oggi.length + " domande") + " da ripassare adesso" : tutti.length ? "Per oggi sei a posto! Torneranno nei prossimi giorni." : "Nessun errore in sospeso."}</b></p></div>
     ${oggi.length ? `<button class="bottone" data-fai="errori">🔁 Ripassa ora</button>` : ""}
     ${perMateria ? "<h2>In lavorazione</h2>" + perMateria : ""}
     <div class="carta"><p class="tenue">Come funziona: la domanda che sbagli torna subito. Se poi la azzecchi, ricompare dopo 1 giorno, poi dopo 3 e dopo 7. Superati tutti, è imparata.</p></div>`;
@@ -291,7 +302,7 @@ function schermataProgressi() {
     <div class="barra"><i style="width:${f.perc || 0}%"></i></div>`;
 
   schermo().innerHTML = `
-    <h1>Progressi</h1>
+    ${testata("Progressi")}
     <h2>Per materia</h2>
     <div class="carta">${Object.entries(MATERIE).map(([k, m]) => riga(m.icona + " " + m.nome, forzaArgomento(k))).join("")}</div>
     ${argomenti.length ? `<h2>Matematica: dal più debole</h2><div class="carta">${argomenti.map((a) => riga(a.x.titolo, a.f)).join("")}</div>` : ""}
@@ -307,16 +318,7 @@ function schermataProgressi() {
     </form>
     ${stato.ufficiali.slice().reverse().map((u) => `<div class="carta riga"><span class="cresce">${u.data.split("-").reverse().join("/")}<br><span class="tenue">Log ${numero(u.logica)} · Comp ${numero(u.comprensione)} · Mat ${numero(u.matematica)} · Ing ${numero(u.inglese)}</span></span><b>${numero(u.logica + u.comprensione + u.matematica)}/36</b></div>`).join("")}
 
-    <h2>Impostazioni</h2>
-    <div class="carta">
-      <label>Aspetto<select id="tema">
-        ${[["auto", "Come il telefono"], ["chiaro", "Chiaro"], ["scuro", "Scuro"]].map(([v, t]) => `<option value="${v}" ${stato.tema === v ? "selected" : ""}>${t}</option>`).join("")}
-      </select></label>
-      <label>Data dell'esame (facoltativa)<input type="date" id="data-esame" value="${stato.dataEsame}"></label>
-      <button class="bottone chiaro" data-fai="copia">💾 Salva una copia dei miei dati</button>
-      <label>Ripristina da una copia<input type="file" id="ripristina" accept=".json,application/json"></label>
-      <button class="bottone rosso" data-fai="azzera">Azzera i progressi</button>
-    </div>`;
+    <button class="carta voce" data-vai="impostazioni"><span class="bollo">⚙️</span><span class="cresce"><b>Impostazioni e salvataggio dati</b><span class="tenue">copia, ripristino, aspetto</span></span></button>`;
 
   document.getElementById("ufficiale").onsubmit = (e) => {
     e.preventDefault();
@@ -327,38 +329,119 @@ function schermataProgressi() {
     avviso("Risultato segnato!");
     schermataProgressi();
   };
-  document.getElementById("tema").onchange = (e) => { stato.tema = e.target.value; salva(); applicaTema(); };
-  document.getElementById("data-esame").onchange = (e) => { stato.dataEsame = e.target.value; salva(); };
-  document.getElementById("ripristina").onchange = (e) => ripristina(e.target.files[0]);
 }
 
-/* ---------- Copia e ripristino ---------- */
+/* ---------- Impostazioni ---------- */
+const testata = (titolo) => `<div class="riga testata"><h1 class="cresce">${titolo}</h1>
+  <button class="ingranaggio" data-vai="impostazioni" aria-label="Impostazioni">⚙️</button></div>`;
+
+function schermataImpostazioni() {
+  const quando = !stato.ultimaCopia ? "Non hai ancora salvato nessuna copia."
+    : "Ultima copia: " + (stato.ultimaCopia === giorno() ? "oggi ✅" : stato.ultimaCopia.split("-").reverse().join("/"));
+  schermo().innerHTML = `
+    <div class="testa-quiz"><button class="chiudi" data-fai="indietro" aria-label="Indietro">←</button><h1>Impostazioni</h1></div>
+    <h2>💾 I tuoi dati</h2>
+    <div class="carta">
+      <p>Punti, errori e domande vivono solo in questo telefono. <b>Se cancelli i dati di Brave spariscono</b>: con una copia li riprendi in un attimo.</p>
+      <p class="tenue">${quando}</p>
+      <button class="bottone" data-fai="copia">⬇️ Salva una copia</button>
+      <label class="bottone chiaro file">⬆️ Riprendi da una copia<input type="file" id="ripristina" accept="${TIPI_FILE}"></label>
+      <p class="tenue">La copia finisce nella cartella Download. Per stare tranquillo, mettila anche su Google Drive.</p>
+    </div>
+    <h2>🎨 Aspetto</h2>
+    <div class="carta">
+      <label style="margin-top:0">Colori<select id="tema">
+        ${[["auto", "Come il telefono"], ["chiaro", "Chiaro"], ["scuro", "Scuro"]].map(([v, t]) => `<option value="${v}" ${stato.tema === v ? "selected" : ""}>${t}</option>`).join("")}
+      </select></label>
+      <label><input type="checkbox" id="vibra" ${stato.vibra ? "checked" : ""}>Piccole vibrazioni quando rispondi</label>
+      <label>Data dell'esame (facoltativa)<input type="date" id="data-esame" value="${stato.dataEsame}"></label>
+    </div>
+    <h2>🧨 Ricominciare da capo</h2>
+    <div class="carta">
+      <p class="tenue">Cancella tutto da questo telefono. Te lo chiedo due volte, quindi non può succedere per sbaglio.</p>
+      <button class="bottone rosso" data-fai="ripristinaTutto">Ripristina tutto</button>
+    </div>`;
+  document.getElementById("tema").onchange = (e) => { stato.tema = e.target.value; salva(); applicaTema(); };
+  document.getElementById("vibra").onchange = (e) => { stato.vibra = e.target.checked; salva(); vibra(20); };
+  document.getElementById("data-esame").onchange = (e) => { stato.dataEsame = e.target.value; salva(); };
+  document.getElementById("ripristina").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; apriFile(f); };
+}
+
+/* ---------- Copia, ripristino, ricominciare ---------- */
 function salvaCopia() {
+  stato.ultimaCopia = giorno();
+  salva();
   const blob = new Blob([JSON.stringify({ app: "polpi-tolc", stato, mie: MIE })], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = "polpi-tolc-copia-" + giorno() + ".json";
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-}
-// Controlla che il file sia davvero una nostra copia prima di usarlo
-async function ripristina(file) {
-  if (!file) return;
-  try {
-    const dati = JSON.parse(await file.text());
-    if (dati.app !== "polpi-tolc" || !dati.stato || !Array.isArray(dati.mie)) throw new Error("non è una copia");
-    if (!confirm("Sostituire i progressi di adesso con quelli della copia?")) return;
-    const sicura = (d) => /^mia-[a-z0-9]+$/.test(d.id) && MATERIE[d.materia] && Array.isArray(d.scelte) &&
-      (d.foto === null || /^data:image\/(jpeg|png);base64,[A-Za-z0-9+\/=]+$/.test(d.foto));
-    for (const d of dati.mie.filter(sicura)) await salvaMia(d);
-    stato = Object.assign(STATO_VUOTO(), dati.stato);
-    salva();
-    applicaTema();
-    avviso("Copia ripristinata!");
-    schermataProgressi();
-  } catch (e) { avviso("Questo file non è una copia di Polpi"); }
+  avviso("Copia salvata nei Download");
+  if (location.hash === "#impostazioni" && !document.querySelector("dialog[open]")) schermataImpostazioni();
 }
 
+// Tiene solo i campi che conosciamo e del tipo giusto
+function controllaStato(s) {
+  const nuovo = STATO_VUOTO();
+  Object.keys(nuovo).forEach((k) => {
+    if (s[k] !== null && typeof s[k] === typeof nuovo[k] && Array.isArray(s[k]) === Array.isArray(nuovo[k])) nuovo[k] = s[k];
+  });
+  const data = /^\d{4}-\d\d-\d\d$/;
+  nuovo.risposte = Object.fromEntries(Object.entries(nuovo.risposte).filter(([, r]) => r && Object.hasOwn(MATERIE, r.materia)));
+  const prova = (p) => p && data.test(p.data);
+  nuovo.simulazioni = nuovo.simulazioni.filter((p) => prova(p) && p.sezioni && Number.isFinite(p.totale) && Number.isFinite(p.massimo));
+  nuovo.ufficiali = nuovo.ufficiali.filter(prova);
+  if (!data.test(nuovo.dataEsame)) nuovo.dataEsame = "";
+  if (!data.test(nuovo.ultimaCopia)) nuovo.ultimaCopia = "";
+  return nuovo;
+}
+async function ripristinaCopia(dati) {
+  if (!dati.stato || typeof dati.stato !== "object" || !Array.isArray(dati.mie)) {
+    return chiedi({ umore: "oh", titolo: "Questa copia è rovinata", testo: "Prova con un'altra. Non ho cambiato nulla.", si: "Ho capito", no: "" });
+  }
+  const nuovo = controllaStato(dati.stato);
+  const domande = dati.mie.map(controllaMia).filter(Boolean);
+  const si = await chiedi({
+    titolo: "Riprendo questa copia?",
+    testo: `Contiene <b>${Math.round(nuovo.xp) || 0} punti</b>, ${Object.keys(nuovo.risposte).length} domande già fatte e ${domande.length} caricate da te. Prende il posto dei progressi di adesso.`,
+    si: "Sì, riprendi", no: "Annulla"
+  });
+  if (!si) return;
+  try { if (domande.length) await salvaMie(domande); }
+  catch (e) { return chiedi({ umore: "oh", titolo: "Memoria piena", testo: "Libera un po' di spazio e riprova. Non ho cambiato nulla.", si: "Ho capito", no: "" }); }
+  stato = nuovo;
+  salva();
+  applicaTema();
+  coriandoli(80);
+  avviso("Bentornato! Tutto ripreso");
+  vai("oggi");
+}
+
+async function ripristinaTutto() {
+  const primo = await chiedi({
+    umore: "oh", titolo: "Vuoi ripristinare tutto?", rosso: true, si: "Sì", no: "No, torna indietro",
+    testo: `Spariscono punti, errori, risultati${MIE.length ? " e le " + MIE.length + " domande caricate" : ""}.`,
+    extra: `<button class="bottone chiaro" data-fai="copia">💾 Prima salva una copia</button>`
+  });
+  if (!primo) return;
+  // i pulsanti sono scambiati: due tocchi veloci nello stesso punto non cancellano nulla
+  const secondo = await chiedi({
+    umore: "oh", titolo: "Sei sicuro?", rosso: true, scambia: true, si: "Sì, cancella tutto", no: "No, ci ripenso",
+    testo: "Da qui non si torna indietro, a meno che tu non abbia una copia."
+  });
+  if (!secondo) return;
+  try { await svuotaMie(); }
+  catch (e) { return avviso("Non ci sono riuscito, riprova"); }
+  esame = null;
+  salvaEsame();
+  quiz = null;
+  stato = STATO_VUOTO();
+  salva();
+  applicaTema();
+  avviso("Fatto: si riparte da zero!");
+  vai("oggi");
+}
 /* ---------- Tema, menu e navigazione ---------- */
 const scuro = window.matchMedia("(prefers-color-scheme: dark)");
 function applicaTema() {
@@ -369,12 +452,44 @@ function applicaTema() {
 scuro.addEventListener("change", applicaTema);
 
 const MENU = [["oggi", "🏠", "Oggi"], ["studia", "📚", "Studia"], ["simula", "🎓", "Simula"], ["errori", "🔁", "Errori"], ["progressi", "📈", "Progressi"]];
+// Le pagine interne e la pagina del menu da cui dipendono
+const DENTRO = { capitolo: "studia", strategia: "studia", formulario: "studia", mie: "studia", impostazioni: "oggi" };
+// La freccia indietro riporta alla pagina del menu da cui si è arrivati
+const padre = (pagina) => ultimaDelMenu || DENTRO[pagina];
+let paginaPrima = null;     // da dove arrivo: serve per scegliere il verso dell'animazione
+let ultimaDelMenu = null;   // l'ultima pagina del menu visitata
+
+const paginaOra = () => (location.hash.slice(1) || "oggi").split("/")[0];
+function vai(pagina) {
+  if (location.hash === "#" + pagina) mostra(); else location.hash = "#" + pagina;
+}
+function indietro() { vai(padre(paginaOra()) || "oggi"); }
+
+function versoPer(pagina) {
+  const prima = paginaPrima;
+  paginaPrima = pagina;
+  if (prima === null || prima === pagina) return "";
+  if (pagina in DENTRO) return "destra";
+  if (prima in DENTRO) return "sinistra";
+  const posto = (p) => MENU.findIndex((m) => m[0] === p);
+  if (posto(prima) < 0 || posto(pagina) < 0) return "su";
+  return posto(pagina) > posto(prima) ? "destra" : "sinistra";
+}
 
 function mostra() {
-  const [pagina, arg] = (location.hash.slice(1) || "oggi").split("/");
-  if (pagina === "quiz" && quiz) return barra(null);
+  const arg = location.hash.split("/")[1];
+  let pagina = paginaOra();
+  if (pagina === "quiz" && quiz) { paginaPrima = "quiz"; return barra(null); }
   fermaOrologio();
-  if (pagina === "esame" && esame) { barra(null); return mostraEsame(); }
+  quiz = null;   // uscendo, anche col tasto indietro del telefono, l'allenamento finisce
+  // indirizzo sconosciuto, oppure quiz o esame già finito: si va a Oggi
+  if (!MENU.some((m) => m[0] === pagina) && !(pagina in DENTRO) && !(pagina === "esame" && esame)) {
+    history.replaceState(null, "", "#oggi");
+    pagina = "oggi";
+  }
+  const verso = versoPer(pagina);
+  if (pagina === "esame" && esame) { barra(null); return mostraEsame("su"); }
+  if (MENU.some((m) => m[0] === pagina)) ultimaDelMenu = pagina;
   barra(pagina);
   if (pagina === "studia") schermataStudia();
   else if (pagina === "capitolo") schermataCapitolo(arg);
@@ -383,50 +498,99 @@ function mostra() {
     paginaLezione(s.icona + " " + s.titolo, s.html);
   } else if (pagina === "formulario") paginaLezione("🧾 Formulario", FORMULARIO);
   else if (pagina === "mie") schermataMie();
+  else if (pagina === "impostazioni") schermataImpostazioni();
   else if (pagina === "simula") schermataSimula();
   else if (pagina === "errori") schermataErrori();
   else if (pagina === "progressi") schermataProgressi();
   else schermataOggi();
   window.scrollTo(0, 0);
+  entra(verso);
 }
 
+/* Il menu resta sempre lo stesso: cambia solo la pagina accesa, così la pillola può scivolare */
+let postoMenu = 0;
 function barra(pagina) {
   const nav = document.getElementById("barra");
   document.body.classList.toggle("senza-barra", pagina === null);
-  nav.hidden = pagina === null;
+  nav.inert = pagina === null;
   if (pagina === null) return;
-  const attiva = { capitolo: "studia", strategia: "studia", formulario: "studia", mie: "studia" }[pagina] || pagina;
-  const n = daRipassare().length;
-  const nota = MENU.some((m) => m[0] === attiva) ? attiva : "oggi";
-  nav.innerHTML = MENU.map(([id, icona, nome]) =>
-    `<button data-vai="${id}" class="${id === nota ? "attivo" : ""}"><span>${icona}${id === "errori" && n ? `<em>${n}</em>` : ""}</span>${nome}</button>`).join("");
+  if (!nav.firstChild) {
+    nav.innerHTML = `<div class="binario"><i class="pillola"></i>${MENU.map(([id, icona, nome]) =>
+      `<button data-vai="${id}"><span>${icona}<em hidden></em></span>${nome}</button>`).join("")}</div>`;
+  }
+  const attiva = pagina in DENTRO ? padre(pagina) : pagina;
+  postoMenu = Math.max(0, MENU.findIndex((m) => m[0] === attiva));
+  nav.querySelectorAll("button").forEach((b, i) => b.classList.toggle("attivo", i === postoMenu));
+  const n = daRipassare().length, pallino = nav.querySelectorAll("em")[3];
+  pallino.textContent = n;
+  pallino.hidden = !n;
+  pillola(0);
+}
+// Sposta la pillola: con un numero diverso da zero segue il dito
+function pillola(spostamento) {
+  const b = document.querySelector(".binario");
+  b.classList.toggle("trascina", spostamento !== 0);
+  b.style.setProperty("--posto", Math.min(4, Math.max(0, postoMenu + spostamento)));
+}
+
+// Cosa succede scorrendo col dito, a seconda di dove ci si trova
+function azioniSwipe() {
+  const pagina = paginaOra();
+  if (pagina === "quiz") return { avanti: quiz && document.querySelector('[data-fai="avanti"]') ? avanti : null };
+  if (pagina === "esame") {
+    if (!esame || !esame.scadenza) return {};
+    const { q } = esame, n = esame.sezioni[esame.sez].domande.length;
+    return { avanti: q < n - 1 ? () => vaiDomanda(q + 1) : null, indietro: q ? () => vaiDomanda(q - 1) : null };
+  }
+  if (pagina in DENTRO) return { indietro };
+  const i = Math.max(0, MENU.findIndex((m) => m[0] === pagina));
+  return {
+    menu: true,
+    avanti: i < MENU.length - 1 ? () => vai(MENU[i + 1][0]) : null,
+    indietro: i ? () => vai(MENU[i - 1][0]) : null
+  };
 }
 
 const AZIONI = {
   quindici: quindiciMinuti, errori: allenaErrori, infinito: () => allenaInfinito(),
-  controlla: () => controlla(false), nonso: () => controlla(true), avanti,
-  esci: () => { if (!quiz.fatte || confirm("Vuoi uscire dall'allenamento?")) fineQuiz(); },
+  controlla: () => controlla(false), nonso: () => controlla(true), avanti, indietro,
+  esci: async () => {
+    if (!quiz.fatte || await chiedi({ titolo: "Ti fermi qui?", testo: "Quello che hai fatto resta salvato.", si: "Sì, esci", no: "Continuo" })) fineQuiz();
+  },
   rifai: () => avviaQuiz({ titolo: "Di nuovo le sbagliate", domande: quiz.sbagliate }),
-  allenaMie: () => avviaQuiz({ titolo: "Le mie domande", domande: menoViste(MIE).slice(0, 20) }),
-  riprendi: () => { location.hash = "#esame"; mostraEsame(); },
+  allenaMie: () => avviaQuiz({ titolo: "Le mie domande", domande: varie(MIE.filter((d) => !d.brano), 15).concat(braniInteri(MIE, 5)) }),
+  riprendi: () => vai("esame"),
   via: viaSezione,
-  pausa: () => { fermaOrologio(); location.hash = "#simula"; avviso("La prova è salvata, ma il tempo scorre"); },
-  annulla: () => { if (confirm("Buttare via questa prova?")) { annullaEsame(); mostra(); } },
-  chiudiSezione: () => { if (confirm("Chiudere la sezione? Non potrai tornare indietro.")) { chiudiSezione(false); window.scrollTo(0, 0); } },
-  copia: salvaCopia,
-  azzera: () => {
-    if (!confirm("Cancellare punti, errori e risultati? Le domande che hai aggiunto restano.")) return;
-    stato = STATO_VUOTO(); salva(); applicaTema(); schermataProgressi();
-  }
+  pausa: () => { vai("simula"); avviso("La prova è salvata, ma il tempo scorre"); },
+  annulla: async () => {
+    if (await chiedi({ umore: "oh", titolo: "Butto via questa prova?", testo: "Le risposte date finora si perdono.", rosso: true, si: "Sì, buttala", no: "No, la tengo" })) annullaEsame();
+  },
+  chiudiSezione: async () => {
+    if (!await chiedi({ titolo: "Chiudi la sezione?", testo: "Come all'esame vero, non potrai tornare indietro.", si: "Sì, chiudi", no: "Ricontrollo" })) return;
+    chiudiSezione(false);
+    window.scrollTo(0, 0);
+  },
+  copia: salvaCopia, ripristinaTutto
 };
 
-document.addEventListener("click", async (e) => {
+async function cancellaDomanda(id) {
+  if (!await chiedi({ titolo: "Cancello questa domanda?", rosso: true, si: "Sì, cancella", no: "No" })) return;
+  await cancellaMie([id]);
+  schermataMie();
+}
+async function togliProva(codice) {
+  const p = proveCaricate().find((x) => x.codice === codice);
+  if (!await chiedi({ titolo: "Tolgo questa prova?", testo: pulito(p.nome) + ": potrai ricaricarla dal file.", rosso: true, si: "Sì, togli", no: "No" })) return;
+  await cancellaMie(p.domande.map((d) => d.id));
+  schermataMie();
+}
+
+document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b || b.disabled) return;
   const d = b.dataset;
-  if (d.vai !== undefined) {
-    if (location.hash === "#" + d.vai) mostra(); else location.hash = "#" + d.vai;
-  } else if (d.fai) AZIONI[d.fai]();
+  if (d.vai !== undefined) vai(d.vai);
+  else if (d.fai) AZIONI[d.fai]();
   else if (d.scelta !== undefined) scegliRisposta(Number(d.scelta));
   else if (d.risposta !== undefined) rispondiEsame(Number(d.risposta));
   else if (d.domanda !== undefined) vaiDomanda(Number(d.domanda));
@@ -434,11 +598,16 @@ document.addEventListener("click", async (e) => {
   else if (d.compito) apriCompito(d.compito);
   else if (d.capquiz) quizCapitolo(d.capquiz);
   else if (d.capinfinito) allenaInfinito(d.capinfinito);
+  else if (d.prova) iniziaEsame(null, proveCaricate().find((p) => p.codice === d.prova));
   else if (d.simula !== undefined) iniziaEsame(d.simula || null);
-  else if (d.cancella && confirm("Cancellare questa domanda?")) { await cancellaMia(d.cancella); schermataMie(); }
+  else if (d.cancella) cancellaDomanda(d.cancella);
+  else if (d.togli) togliProva(d.togli);
 });
 window.addEventListener("hashchange", mostra);
 
 applicaTema();
+attivaSwipe(azioniSwipe);
 caricaMie().then(mostra);
+// Chiede al telefono di non cancellare i dati da solo quando manca spazio
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
