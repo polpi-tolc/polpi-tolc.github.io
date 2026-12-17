@@ -1,0 +1,15 @@
+{
+  "name": "Polpi TOLC-E",
+  "short_name": "Polpi TOLC",
+  "lang": "it",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#5b4bdb",
+  "background_color": "#5b4bdb",
+  "icons": [
+    { "src": "icona-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icona-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
