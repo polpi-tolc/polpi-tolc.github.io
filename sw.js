@@ -1,6 +1,6 @@
 /* Fa funzionare l'app senza internet.
    Prima prova a scaricare la versione nuova; se non c'è rete usa la copia salvata. */
-const COPIA = "tolc-v2";
+const COPIA = "tolc-v3";
 const FILE = [
   "./", "index.html", "style.css", "manifest.json", "icona-192.png", "icona-512.png",
   "mascotte.js", "base.js", "animazioni.js", "teoria.js", "domande-matematica.js", "domande-logica.js",

@@ -342,7 +342,7 @@ function schermataImpostazioni() {
     <div class="testa-quiz"><button class="chiudi" data-fai="indietro" aria-label="Indietro">←</button><h1>Impostazioni</h1></div>
     <h2>💾 I tuoi dati</h2>
     <div class="carta">
-      <p>Punti, errori e domande vivono solo in questo telefono. <b>Se cancelli i dati di Brave spariscono</b>: con una copia li riprendi in un attimo.</p>
+      <p>Punti, errori e domande vivono solo in questo telefono. <b>Se cancelli i dati di Chrome spariscono</b>: con una copia li riprendi in un attimo.</p>
       <p class="tenue">${quando}</p>
       <button class="bottone" data-fai="copia">⬇️ Salva una copia</button>
       <label class="bottone chiaro file">⬆️ Riprendi da una copia<input type="file" id="ripristina" accept="${TIPI_FILE}"></label>

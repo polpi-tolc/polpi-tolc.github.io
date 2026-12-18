@@ -63,6 +63,8 @@ function volaPunti(elemento, testo) {
 /* ---------- Finestra dal basso ----------
    Restituisce true o false. Sostituisce le finestre grigie del browser. */
 function chiedi({ umore = "pensa", titolo, testo = "", si = "Sì", no = "No", rosso = false, scambia = false, extra = "" }) {
+  // doppio tocco sullo stesso pulsante: una finestra basta
+  if (document.querySelector("dialog.foglio:not(.esce)")) return Promise.resolve(false);
   return new Promise((risposta) => {
     const f = document.createElement("dialog");
     f.className = "foglio";
